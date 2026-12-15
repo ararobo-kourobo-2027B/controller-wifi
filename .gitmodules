@@ -1,0 +1,3 @@
+[submodule "Firmware/wifi-middlewares"]
+	path = Firmware/wifi-middlewares
+	url = https://github.com/ararobo-kourobo-2027B/wifi-middlewares.git

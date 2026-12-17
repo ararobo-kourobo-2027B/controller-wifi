@@ -1,5 +1,6 @@
 #include "app.hpp"
 #include "app_azure_rtos_config.h"
+#include "main.h"
 #include <cstdint>
 #include <cstdio>
 
@@ -45,4 +46,9 @@ UINT robot_controller_wifi_init(VOID *memory_ptr) {
   return APP_SUCCESS;
 }
 
-void robot_controller_wifi(ULONG thread_input) {}
+void robot_controller_wifi(ULONG thread_input) {
+  while (1) {
+    tx_thread_sleep(100);
+    HAL_GPIO_TogglePin(LED0_GPIO_Port, LED0_Pin);
+  }
+}

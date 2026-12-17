@@ -10,7 +10,7 @@ extern "C" {
 #define APP_SUCCESS 0x00
 #define APP_ERROR   0x01
 
-UINT robot_controller_wifi(VOID *memory_ptr);
+UINT robot_controller_wifi_init(VOID *memory_ptr);
 
 #ifdef __cplusplus
 }

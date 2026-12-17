@@ -22,6 +22,7 @@
 #include "main.h"
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "stm32_cyhal_sdio_ex.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -250,7 +251,7 @@ void USART2_IRQHandler(void) {
  */
 void SDMMC1_IRQHandler(void) {
   /* USER CODE BEGIN SDMMC1_IRQn 0 */
-
+  stm32_cyhal_sdio_irq_handler();
   /* USER CODE END SDMMC1_IRQn 0 */
   /* USER CODE BEGIN SDMMC1_IRQn 1 */
 

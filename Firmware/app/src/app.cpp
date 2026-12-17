@@ -8,7 +8,7 @@ TX_THREAD robot_controller_wifi_thread;
 void robot_controller_wifi(ULONG thread_input);
 
 // constexpr
-constexpr uint32_t robot_controller_wifi_stack_size      = 2048;
+constexpr uint32_t robot_controller_wifi_stack_size      = 4096;
 constexpr uint32_t robot_controller_wifi_app_thread_prio = 9;
 constexpr uint32_t robot_controller_wifi_app_thread_preemption_threshold =
     robot_controller_wifi_app_thread_prio;

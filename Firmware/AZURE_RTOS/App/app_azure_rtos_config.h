@@ -52,7 +52,8 @@ extern "C" {
 #define NX_APP_MEM_POOL_SIZE 12288
 
 /* USER CODE BEGIN EC */
-#define ROBOT_CONTROLLER_WIFI_MEM_POOL_SIZE 4096
+#define ROBOT_CONTROLLER_WIFI_STACK_POOL_SIZE 4096
+#define ROBOT_CONTROLLER_WIFI_MEM_POOL_SIZE   (ROBOT_CONTROLLER_WIFI_STACK_POOL_SIZE + 16)
 /* USER CODE END EC */
 
 /* Exported macro ------------------------------------------------------------*/

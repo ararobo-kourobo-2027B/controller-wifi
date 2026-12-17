@@ -6,14 +6,21 @@
 
 // Cortex-Debug の Watch に "g_sdio_dbg" を追加して確認する
 struct SdioDebugInfo {
-  bool wl_on_high;      // PC6 の実入力レベルが High か
-  uint32_t sdmmc_power; // SDMMC1->POWER (下位2bitが 3 なら Power ON)
-  uint32_t sdmmc_clkcr; // SDMMC1->CLKCR
-  uint32_t cmd0_sta;    // CMD0 送信後の SDMMC1->STA (0x80 = CMDSENT)
-  bool cmd0_ok;         // CMD0 送信成功
-  uint32_t cmd5_sta;    // CMD5 送信後の SDMMC1->STA (0x04 = CTIMEOUT, 0x01 = CCRCFAIL)
-  uint32_t cmd5_resp1;  // CMD5 応答値 (0 以外なら Type 2FY から応答あり)
-  bool cmd5_ok;         // モジュール疎通成功
+  bool wl_on_high;          // PC6 の実入力レベルが High か
+  uint32_t sdmmc_power;     // SDMMC1->POWER (下位2bitが 3 なら Power ON)
+  uint32_t sdmmc_clkcr;     // SDMMC1->CLKCR
+  uint32_t cmd0_sta;        // CMD0 送信後の SDMMC1->STA (0x80 = CMDSENT)
+  bool cmd0_ok;             // CMD0 送信成功
+  uint32_t cmd5_sta;        // CMD5(arg=0) 後の STA
+  uint32_t cmd5_resp1;      // CMD5(arg=0) 応答値
+  uint32_t cmd5_ready_resp; // CMD5(OCR指定) 応答値 (bit31 = 1 で Ready)
+  uint32_t cmd3_sta;        // CMD3 応答ステータス (0x40 = CMDREND)
+  uint32_t cmd3_rca;        // 取得した RCA (上位 16 bit)
+  uint32_t cmd7_sta;        // CMD7 応答ステータス (0x40 = CMDREND)
+  uint32_t cmd52_sta;       // CMD52 応答ステータス (0x40 = CMDREND)
+  uint32_t cmd52_resp1;     // CMD52 R5 応答全体
+  uint8_t cccr_rev;         // CCCR/SDIO リビジョン (下位 8 bit: 0x43 等なら正常)
+  bool cmd5_ok;             // CMD52 まで含めた完全疎通成功
 };
 
 volatile SdioDebugInfo g_sdio_dbg{};
@@ -28,7 +35,7 @@ constexpr uint32_t robot_controller_wifi_app_thread_preemption_threshold =
 constexpr uint32_t robot_controller_wifi_app_thread_time_slice = TX_NO_TIME_SLICE;
 constexpr uint32_t robot_controller_wifi_app_thread_auto_start = TX_AUTO_START;
 
-// .ioc の RCC.SDMMCFreq_Value = 20 MHz 基準で 400 kHz 以下に設定 (ClockDiv = 25)
+// .ioc の RCC.SDMMCFreq_Value = 20 MHz 基準 (100 kHz -> ClockDiv = 100)
 constexpr uint32_t sdmmc_kernel_clk_hz = 20000000U;
 constexpr uint32_t sdio_init_clk_hz    = 100000U;
 constexpr uint32_t sdio_init_clk_div =
@@ -46,6 +53,9 @@ static void sleep_ms(uint32_t ms) {
 
 static void init_sdio_peripheral() {
   __HAL_RCC_SDMMC1_CLK_ENABLE();
+  __HAL_RCC_GPIOB_CLK_ENABLE();
+  __HAL_RCC_GPIOC_CLK_ENABLE();
+  __HAL_RCC_GPIOD_CLK_ENABLE();
 
   GPIO_InitTypeDef gpio{};
   gpio.Mode      = GPIO_MODE_AF_PP;
@@ -63,6 +73,33 @@ static void init_sdio_peripheral() {
   HAL_GPIO_Init(GPIOD, &gpio);
 }
 
+static uint32_t send_cmd_short(uint32_t idx, uint32_t arg, uint32_t &resp1) {
+  const ULONG timeout_ticks = (TX_TIMER_TICKS_PER_SECOND / 20U) + 1U;
+  __SDMMC_CLEAR_FLAG(SDMMC1, SDMMC_STATIC_CMD_FLAGS);
+
+  SDMMC_CmdInitTypeDef cmd{};
+  cmd.Argument         = arg;
+  cmd.CmdIndex         = idx;
+  cmd.Response         = SDMMC_RESPONSE_SHORT;
+  cmd.WaitForInterrupt = SDMMC_WAIT_NO;
+  cmd.CPSM             = SDMMC_CPSM_ENABLE;
+  SDMMC_SendCommand(SDMMC1, &cmd);
+
+  constexpr uint32_t done_flags = SDMMC_FLAG_CTIMEOUT | SDMMC_FLAG_CCRCFAIL | SDMMC_FLAG_CMDREND;
+  ULONG start                   = tx_time_get();
+  uint32_t sta                  = 0U;
+  do {
+    sta = SDMMC1->STA;
+    if ((tx_time_get() - start) >= timeout_ticks) {
+      break;
+    }
+  } while ((sta & done_flags) == 0U);
+
+  resp1 = SDMMC_GetResponse(SDMMC1, SDMMC_RESP1);
+  __SDMMC_CLEAR_FLAG(SDMMC1, SDMMC_STATIC_CMD_FLAGS);
+  return sta;
+}
+
 static void run_sdio_probe() {
   // 1. WL_ON (PC6) を一度 Low に落としてから High へ立ち上げ
   HAL_GPIO_WritePin(GPIOC, GPIO_PIN_6, GPIO_PIN_RESET);
@@ -73,7 +110,7 @@ static void run_sdio_probe() {
   g_sdio_dbg.wl_on_high = (HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_6) == GPIO_PIN_SET);
   set_led(LED0_GPIO_Port, LED0_Pin, g_sdio_dbg.wl_on_high);
 
-  // 2. SDMMC1 のクロックとピン設定を有効化 (HAL_SD_Init は呼ばない)
+  // 2. SDMMC1 のクロックとピン設定を有効化
   init_sdio_peripheral();
 
   SDMMC_InitTypeDef init{};
@@ -90,17 +127,17 @@ static void run_sdio_probe() {
   g_sdio_dbg.sdmmc_power = SDMMC1->POWER;
   g_sdio_dbg.sdmmc_clkcr = SDMMC1->CLKCR;
 
-  const ULONG timeout_ticks = (TX_TIMER_TICKS_PER_SECOND / 20U) + 1U; // 約 50 ms
+  const ULONG timeout_ticks = (TX_TIMER_TICKS_PER_SECOND / 20U) + 1U;
 
   // 3. CMD0 (GO_IDLE_STATE) 送信
   __SDMMC_CLEAR_FLAG(SDMMC1, SDMMC_STATIC_CMD_FLAGS);
-  SDMMC_CmdInitTypeDef cmd{};
-  cmd.Argument         = 0U;
-  cmd.CmdIndex         = 0U;
-  cmd.Response         = SDMMC_RESPONSE_NO;
-  cmd.WaitForInterrupt = SDMMC_WAIT_NO;
-  cmd.CPSM             = SDMMC_CPSM_ENABLE;
-  SDMMC_SendCommand(SDMMC1, &cmd);
+  SDMMC_CmdInitTypeDef cmd0{};
+  cmd0.Argument         = 0U;
+  cmd0.CmdIndex         = 0U;
+  cmd0.Response         = SDMMC_RESPONSE_NO;
+  cmd0.WaitForInterrupt = SDMMC_WAIT_NO;
+  cmd0.CPSM             = SDMMC_CPSM_ENABLE;
+  SDMMC_SendCommand(SDMMC1, &cmd0);
 
   ULONG start  = tx_time_get();
   uint32_t sta = 0U;
@@ -118,29 +155,40 @@ static void run_sdio_probe() {
   __SDMMC_CLEAR_FLAG(SDMMC1, SDMMC_STATIC_CMD_FLAGS);
   sleep_ms(10);
 
-  // 4. CMD5 (IO_SEND_OP_COND, 引数 0) 送信
-  cmd.Argument = 0U;
-  cmd.CmdIndex = 5U;
-  cmd.Response = SDMMC_RESPONSE_SHORT;
-  SDMMC_SendCommand(SDMMC1, &cmd);
+  // 4. CMD5 (arg = 0) 初回問い合わせ
+  uint32_t resp         = 0U;
+  g_sdio_dbg.cmd5_sta   = send_cmd_short(5U, 0U, resp);
+  g_sdio_dbg.cmd5_resp1 = resp;
 
-  constexpr uint32_t done_flags = SDMMC_FLAG_CTIMEOUT | SDMMC_FLAG_CCRCFAIL | SDMMC_FLAG_CMDREND;
-  start                         = tx_time_get();
-  do {
-    sta = SDMMC1->STA;
-    if ((tx_time_get() - start) >= timeout_ticks) {
+  // 5. CMD5 (OCR 指定) で Ready (bit 31) が立つまで最大 20 回リトライ
+  uint32_t ocr = (resp & 0x00FFFFFFU);
+  if (ocr == 0U) {
+    ocr = 0x00300000U;
+  }
+  for (int i = 0; i < 20; ++i) {
+    send_cmd_short(5U, ocr, resp);
+    g_sdio_dbg.cmd5_ready_resp = resp;
+    if ((resp & 0x80000000U) != 0U) {
       break;
     }
-  } while ((sta & done_flags) == 0U);
+    sleep_ms(10);
+  }
 
-  const uint32_t resp1 = SDMMC_GetResponse(SDMMC1, SDMMC_RESP1);
-  __SDMMC_CLEAR_FLAG(SDMMC1, SDMMC_STATIC_CMD_FLAGS);
+  // 6. CMD3 (SEND_RELATIVE_ADDR) で RCA 取得
+  g_sdio_dbg.cmd3_sta = send_cmd_short(3U, 0U, resp);
+  g_sdio_dbg.cmd3_rca = (resp & 0xFFFF0000U);
 
-  g_sdio_dbg.cmd5_sta   = sta;
-  g_sdio_dbg.cmd5_resp1 = resp1;
-  // R4 応答には CRC が無いため、正常時も CCRCFAIL (0x01) が立つ
-  g_sdio_dbg.cmd5_ok = ((sta & SDMMC_FLAG_CTIMEOUT) == 0U) &&
-                       ((sta & (SDMMC_FLAG_CCRCFAIL | SDMMC_FLAG_CMDREND)) != 0U) && (resp1 != 0U);
+  // 7. CMD7 (SELECT_CARD) でカード選択
+  g_sdio_dbg.cmd7_sta = send_cmd_short(7U, g_sdio_dbg.cmd3_rca, resp);
+
+  // 8. CMD52 (Function 0, Addr 0x00 = CCCR/SDIO Revision 読出し)
+  g_sdio_dbg.cmd52_sta   = send_cmd_short(52U, 0x00000000U, resp);
+  g_sdio_dbg.cmd52_resp1 = resp;
+  g_sdio_dbg.cccr_rev    = static_cast<uint8_t>(resp & 0xFFU);
+
+  // CRC ありの CMD52 が CMDREND (0x40) で成功し、CCCR 値が取れれば完全疎通
+  g_sdio_dbg.cmd5_ok = ((g_sdio_dbg.cmd52_sta & SDMMC_FLAG_CMDREND) != 0U) &&
+                       (g_sdio_dbg.cccr_rev != 0U) && (g_sdio_dbg.cccr_rev != 0xFFU);
 }
 
 UINT robot_controller_wifi_init(VOID *memory_ptr) {
@@ -173,6 +221,7 @@ UINT robot_controller_wifi_init(VOID *memory_ptr) {
 }
 
 void robot_controller_wifi(ULONG thread_input) {
+  (void)thread_input;
 
   // 開始前に全消灯
   set_led(LED0_GPIO_Port, LED0_Pin, false);

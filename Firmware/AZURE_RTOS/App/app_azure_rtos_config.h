@@ -45,15 +45,17 @@ extern "C" {
 /* Exported constants --------------------------------------------------------*/
 /* Using static memory allocation via threadX Byte memory pools */
 
-#define USE_STATIC_ALLOCATION                    1
+#define USE_STATIC_ALLOCATION 1
 
-#define TX_APP_MEM_POOL_SIZE                     3072
+#define TX_APP_MEM_POOL_SIZE 131072
 
-#define NX_APP_MEM_POOL_SIZE                     12288
+#define NX_APP_MEM_POOL_SIZE 131072
 
 /* USER CODE BEGIN EC */
 #define ROBOT_CONTROLLER_WIFI_STACK_POOL_SIZE 4096
 #define ROBOT_CONTROLLER_WIFI_MEM_POOL_SIZE   (ROBOT_CONTROLLER_WIFI_STACK_POOL_SIZE + 16)
+
+#define RTOS_POOL_ATTRIBUTE __attribute__((section(".rtos_pool"), aligned(8)))
 /* USER CODE END EC */
 
 /* Exported macro ------------------------------------------------------------*/

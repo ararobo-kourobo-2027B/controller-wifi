@@ -7,7 +7,7 @@ TX_THREAD robot_controller_wifi_thread;
 void robot_controller_wifi(ULONG thread_input);
 
 // constexpr
-constexpr uint32_t robot_controller_wifi_stack_size      = 1024;
+constexpr uint32_t robot_controller_wifi_stack_size      = 2048;
 constexpr uint32_t robot_controller_wifi_app_thread_prio = 9;
 constexpr uint32_t robot_controller_wifi_app_thread_preemption_threshold =
     robot_controller_wifi_app_thread_prio;
@@ -36,8 +36,9 @@ UINT robot_controller_wifi_init(VOID *memory_ptr) {
           robot_controller_wifi_app_thread_prio,
           robot_controller_wifi_app_thread_preemption_threshold,
           robot_controller_wifi_app_thread_time_slice,
-          robot_controller_wifi_app_thread_auto_start != TX_SUCCESS
-      )) {
+          robot_controller_wifi_app_thread_auto_start
+      ) != TX_SUCCESS) {
+
     printf("thread happen initalizing error\n");
     return APP_ERROR;
   }

@@ -38,6 +38,9 @@ add_executable(${CMAKE_PROJECT_NAME})
 add_subdirectory(cmake/stm32cubemx)
 add_subdirectory(app)
 
+# This project uses Wi-Fi in STA mode and does not need the AP DHCP server.
+target_compile_definitions(Connectivity PRIVATE CY_NETWORK_DISABLE_DHCP_SERVER)
+
 # Link directories setup
 target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined library search paths

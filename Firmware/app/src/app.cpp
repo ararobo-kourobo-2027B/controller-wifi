@@ -3,15 +3,11 @@
 #include "cy_result.h"
 #include "cy_wcm.h"
 #include "main.h"
+#include "wifi_bt_if.h" // extern 宣言の代わり
 #include <cstdint>
 #include <cstring>
 
-// ---------------------------------------------------------------------------
-// 要確認: SDMMC1 初期化関数。既存ヘッダに宣言があるなら、この extern を消して
-// そのヘッダを include すること。探し方:
-//   grep -rn "stm32_cypal_wifi_sdio_init" Firmware/
-// ---------------------------------------------------------------------------
-extern "C" cy_rslt_t stm32_cypal_wifi_sdio_init(void);
+SD_HandleTypeDef hsd1{}; // SDIO 用ハンドル
 
 // ---------------------------------------------------------------------------
 // デバッグ情報 (Watch に g_wifi_dbg を追加して確認)
@@ -130,6 +126,45 @@ scan_callback(cy_wcm_scan_result_t *result, void *user_data, cy_wcm_scan_status_
   }
 }
 
+extern "C" void HAL_SD_MspInit(SD_HandleTypeDef *hsd) {
+  if (hsd->Instance != SDMMC1) {
+    return;
+  }
+
+  __HAL_RCC_SDMMC1_CLK_ENABLE();
+  __HAL_RCC_GPIOB_CLK_ENABLE();
+  __HAL_RCC_GPIOC_CLK_ENABLE();
+  __HAL_RCC_GPIOD_CLK_ENABLE();
+
+  GPIO_InitTypeDef gpio{};
+  gpio.Mode      = GPIO_MODE_AF_PP;
+  gpio.Speed     = GPIO_SPEED_FREQ_VERY_HIGH;
+  gpio.Alternate = GPIO_AF12_SDMMC1;
+
+  // D0 (PB13)
+  gpio.Pin  = GPIO_PIN_13;
+  gpio.Pull = GPIO_PULLUP;
+  HAL_GPIO_Init(GPIOB, &gpio);
+
+  // D1-D3 (PC9-11)
+  gpio.Pin  = GPIO_PIN_9 | GPIO_PIN_10 | GPIO_PIN_11;
+  gpio.Pull = GPIO_PULLUP;
+  HAL_GPIO_Init(GPIOC, &gpio);
+
+  // CK (PC12): プルなし
+  gpio.Pin  = GPIO_PIN_12;
+  gpio.Pull = GPIO_NOPULL;
+  HAL_GPIO_Init(GPIOC, &gpio);
+
+  // CMD (PD2)
+  gpio.Pin  = GPIO_PIN_2;
+  gpio.Pull = GPIO_PULLUP;
+  HAL_GPIO_Init(GPIOD, &gpio);
+
+  HAL_NVIC_SetPriority(SDMMC1_IRQn, 7, 0);
+  HAL_NVIC_EnableIRQ(SDMMC1_IRQn);
+}
+
 // ---------------------------------------------------------------------------
 // メインの流れ
 //   LED0 点灯: SDMMC1 初期化 OK
@@ -140,7 +175,14 @@ static void run_wifi_bringup() {
   g_wifi_dbg.stage = STAGE_START;
 
   // 1. SDMMC1 初期化 (WL_ON 制御などもこの中で行われる想定)
-  g_wifi_dbg.sdio_init_rslt = stm32_cypal_wifi_sdio_init();
+  hsd1.Instance                 = SDMMC1;
+  hsd1.Init.ClockEdge           = SDMMC_CLOCK_EDGE_RISING;
+  hsd1.Init.ClockPowerSave      = SDMMC_CLOCK_POWER_SAVE_DISABLE;
+  hsd1.Init.BusWide             = SDMMC_BUS_WIDE_1B;
+  hsd1.Init.HardwareFlowControl = SDMMC_HARDWARE_FLOW_CONTROL_DISABLE;
+  hsd1.Init.ClockDiv            = 0;
+
+  g_wifi_dbg.sdio_init_rslt = stm32_cypal_wifi_sdio_init(&hsd1);
   g_wifi_dbg.stage          = STAGE_SDIO_INIT;
   app_dbg_snapshot();
   if (g_wifi_dbg.sdio_init_rslt != 0U) {

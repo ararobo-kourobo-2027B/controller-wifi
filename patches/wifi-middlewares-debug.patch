@@ -1,0 +1,66 @@
+diff --git a/wifi-middlewares/Third_Party/Infineon_Wireless_Connectivity/pal/targets/TARGET_STM32/Src/stm32_cyhal_sdio.c b/wifi-middlewares/Third_Party/Infineon_Wireless_Connectivity/pal/targets/TARGET_STM32/Src/stm32_cyhal_sdio.c
+index 27c259b..a2b2cc5 100644
+--- a/wifi-middlewares/Third_Party/Infineon_Wireless_Connectivity/pal/targets/TARGET_STM32/Src/stm32_cyhal_sdio.c
++++ b/wifi-middlewares/Third_Party/Infineon_Wireless_Connectivity/pal/targets/TARGET_STM32/Src/stm32_cyhal_sdio.c
+@@ -207,7 +207,7 @@ cy_rslt_t cyhal_sdio_init(cyhal_sdio_t* obj, cyhal_gpio_t cmd, cyhal_gpio_t clk,
+     /* Default SDMMC peripheral configuration for initialization */
+     obj->hsd->Init.ClockEdge           = SDMMC_CLOCK_EDGE_RISING;
+     obj->hsd->Init.ClockPowerSave      = SDMMC_CLOCK_POWER_SAVE_DISABLE;
+-    obj->hsd->Init.BusWide             = SDMMC_BUS_WIDE_4B;
++    obj->hsd->Init.BusWide             = SDMMC_BUS_WIDE_1B;
+     obj->hsd->Init.HardwareFlowControl = SDMMC_HARDWARE_FLOW_CONTROL_DISABLE;
+ 
+     /* Init Clock should be less or equal to 400Khz */
+diff --git a/wifi-middlewares/Third_Party/Infineon_Wireless_Connectivity/whd-bsp-integration/cybsp_wifi.c b/wifi-middlewares/Third_Party/Infineon_Wireless_Connectivity/whd-bsp-integration/cybsp_wifi.c
+index 7e2a1e4..d3fa7a8 100644
+--- a/wifi-middlewares/Third_Party/Infineon_Wireless_Connectivity/whd-bsp-integration/cybsp_wifi.c
++++ b/wifi-middlewares/Third_Party/Infineon_Wireless_Connectivity/whd-bsp-integration/cybsp_wifi.c
+@@ -529,7 +529,7 @@ static cy_rslt_t _cybsp_wifi_sdio_init_bus2(cyhal_sdio_t* obj)
+ 
+         whd_sdio_config_t whd_sdio_config =
+         {
+-            .sdio_1bit_mode        = WHD_FALSE,
++            .sdio_1bit_mode        = WHD_TRUE,
+             .high_speed_sdio_clock = WHD_FALSE,
+             .oob_config            = OOB_CONFIG
+         };
+diff --git a/wifi-middlewares/Third_Party/Infineon_Wireless_Connectivity/wifi-host-driver/COMPONENT_WIFI6/src/bus_protocols/whd_bus_sdio_protocol.c b/wifi-middlewares/Third_Party/Infineon_Wireless_Connectivity/wifi-host-driver/COMPONENT_WIFI6/src/bus_protocols/whd_bus_sdio_protocol.c
+index 0f48c68..361d597 100644
+--- a/wifi-middlewares/Third_Party/Infineon_Wireless_Connectivity/wifi-host-driver/COMPONENT_WIFI6/src/bus_protocols/whd_bus_sdio_protocol.c
++++ b/wifi-middlewares/Third_Party/Infineon_Wireless_Connectivity/wifi-host-driver/COMPONENT_WIFI6/src/bus_protocols/whd_bus_sdio_protocol.c
+@@ -65,7 +65,7 @@
+ #define F0_WORKING_TIMEOUT_MS (500)
+ #define F1_AVAIL_TIMEOUT_MS   (500)
+ #define F2_AVAIL_TIMEOUT_MS   (500)
+-#define F2_READY_TIMEOUT_MS   (1000)
++#define F2_READY_TIMEOUT_MS   (5000)
+ #define ALP_AVAIL_TIMEOUT_MS  (100)
+ #define HT_AVAIL_TIMEOUT_MS   (2500)
+ #define ABORT_TIMEOUT_MS      (100)
+@@ -594,6 +594,26 @@ whd_result_t whd_bus_sdio_init(whd_driver_t whd_driver)
+          */
+         WPRINT_WHD_ERROR( ("Timeout while waiting for function 2 to be ready\n") );
+         /* Reachable after hitting assert */
++        uint8_t dbg_iordy = byte_data;
++        uint8_t dbg_ioen = 0;
++        uint8_t dbg_csr = 0;
++        uint8_t dbg_h2d = 0;
++        uint8_t dbg_d2h = 0;
++        uint32_t dbg_ram_end = 0;
++        uint32_t dbg_end_addr = GET_C_VAR(whd_driver, ATCM_RAM_BASE_ADDRESS)
++                                + GET_C_VAR(whd_driver, CHIP_RAM_SIZE) - 4;
++        whd_result_t dbg_ioen_rslt = whd_bus_read_register_value(
++            whd_driver, BUS_FUNCTION, SDIOD_CCCR_IOEN, (uint8_t)1, &dbg_ioen);
++        whd_result_t dbg_csr_rslt = whd_bus_read_register_value(
++            whd_driver, BACKPLANE_FUNCTION, SDIO_CHIP_CLOCK_CSR, (uint8_t)1, &dbg_csr);
++        whd_result_t dbg_ram_end_rslt = whd_bus_read_backplane_value(
++            whd_driver, dbg_end_addr, 4, (uint8_t *)&dbg_ram_end);
++#ifdef BLHS_SUPPORT
++        whd_result_t dbg_h2d_rslt = whd_bus_sdio_read_register_value(
++            whd_driver, BACKPLANE_FUNCTION, SDIO_REG_DAR_H2D_MSG_0, (uint8_t)1, &dbg_h2d);
++        whd_result_t dbg_d2h_rslt = whd_bus_sdio_read_register_value(
++            whd_driver, BACKPLANE_FUNCTION, SDIO_REG_DAR_D2H_MSG_0, (uint8_t)1, &dbg_d2h);
++#endif
+         return WHD_TIMEOUT;
+     }
+     if (whd_driver->aligned_addr == NULL)

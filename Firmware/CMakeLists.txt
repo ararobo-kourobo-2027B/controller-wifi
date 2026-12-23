@@ -34,6 +34,11 @@ enable_language(C CXX ASM)
 # Create an executable object type
 add_executable(${CMAKE_PROJECT_NAME})
 
+add_compile_definitions(
+    BLHS_SUPPORT
+    SDMMC_CLK_FREQ_OVERRIDE=400000
+)
+
 # Add STM32CubeMX generated sources
 add_subdirectory(cmake/stm32cubemx)
 add_subdirectory(app)

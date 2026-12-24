@@ -80,6 +80,15 @@ SECTIONS
     . = ALIGN(4);
   } >FLASH
 
+  /* allocate RAM memory*/
+    .rtos_pool (NOLOAD) :
+  {
+      . = ALIGN(8);
+      *(.rtos_pool)
+      *(.rtos_pool*)
+      . = ALIGN(8);
+  } >RAM
+
   /* The program code and other data goes into FLASH */
   .text :
   {

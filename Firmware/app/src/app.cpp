@@ -5,7 +5,7 @@
 TX_THREAD robot_controller_wifi_thread;         // threadXのインスタンスを定義
 void robot_controller_wifi(ULONG thread_input); // threadXのスレッド関数の定義
 
-constexpr uint32_t robot_controller_wifi_stack_size      = 16000;
+constexpr uint32_t robot_controller_wifi_stack_size      = 10000;
 constexpr uint32_t robot_controller_wifi_app_thread_prio = 9;
 constexpr uint32_t robot_controller_wifi_app_thread_preemption_threshold =
     robot_controller_wifi_app_thread_prio;
@@ -40,5 +40,9 @@ UINT robot_controller_wifi_init(VOID *memory_ptr) {
 
 void robot_controller_wifi(ULONG thread_input) {
   (void)thread_input;
-  HAL_GPIO_WritePin(LED1_GPIO_Port, LED1_Pin, GPIO_PIN_SET);
+  while (1) {
+    tx_thread_sleep(100);
+
+    HAL_GPIO_TogglePin(LED0_GPIO_Port, LED0_Pin);
+  }
 }

@@ -54,7 +54,9 @@
 #if defined ( __ICCARM__ )
 #pragma data_alignment=4
 #endif
-__ALIGN_BEGIN static UCHAR tx_byte_pool_buffer[TX_APP_MEM_POOL_SIZE] __ALIGN_END;
+RTOS_POOL_ATTRIBUTE
+static UCHAR tx_byte_pool_buffer[TX_APP_MEM_POOL_SIZE];
+
 static TX_BYTE_POOL tx_app_byte_pool;
 
 /* USER CODE BEGIN NX_Pool_Buffer */
@@ -62,14 +64,15 @@ static TX_BYTE_POOL tx_app_byte_pool;
 #if defined ( __ICCARM__ )
 #pragma data_alignment=4
 #endif
-__ALIGN_BEGIN static UCHAR nx_byte_pool_buffer[NX_APP_MEM_POOL_SIZE] __ALIGN_END;
-static TX_BYTE_POOL nx_app_byte_pool;
+RTOS_POOL_ATTRIBUTE
+static UCHAR nx_byte_pool_buffer[NX_APP_MEM_POOL_SIZE];
 
+static TX_BYTE_POOL nx_app_byte_pool;
 #endif
 
 /* USER CODE BEGIN PV */
 RTOS_POOL_ATTRIBUTE
-static UCHAR robot_controller_wifi_byte_pool_buffer[ROBOT_CONTROLLER_WIFI_MEM_POOL_SIZE];
+static UCHAR robot_controller_wifi_byte_pool_buffer[ROBOT_CONTROLLER_WIFI_MEM_POOL_SIZE] ;
 
 static TX_BYTE_POOL robot_controller_wifi_byte_pool;
 /* USER CODE END PV */

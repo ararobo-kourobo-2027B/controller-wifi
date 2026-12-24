@@ -52,7 +52,11 @@ extern "C" {
 #define NX_APP_MEM_POOL_SIZE                     131072
 
 /* USER CODE BEGIN EC */
+#define ROBOT_CONTROLLER_WIFI_STACK_POOL_SIZE 16384
+#define ROBOT_CONTROLLER_WIFI_MEM_POOL_SIZE   (ROBOT_CONTROLLER_WIFI_STACK_POOL_SIZE + 128)
 
+//明示的にrtos_poolセクションに配置
+#define RTOS_POOL_ATTRIBUTE __attribute__((section(".rtos_pool"), aligned(8))) 
 /* USER CODE END EC */
 
 /* Exported macro ------------------------------------------------------------*/
